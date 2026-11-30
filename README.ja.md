@@ -5,6 +5,25 @@
 Android の [Restore Credentials API](https://developer.android.com/identity/sign-in/restore-credentials)
 を使って、**端末移行をまたいだZero-Tap サインイン**を実際に動かすデモです。
 
+## Windows で Python サーバーを起動する
+
+必要なものは Docker Desktop（Linux コンテナー）だけです。GitHub の **Code → Download ZIP** から取得して展開し、`compose.yaml` があるフォルダーで PowerShell を開きます。
+
+```powershell
+docker compose up --build -d --wait
+Invoke-RestMethod http://localhost:8080/healthz
+```
+
+`ok` が `True` なら起動完了です。次のコマンドでデモアカウントにログインし、ユーザー情報を確認できます。
+
+```powershell
+$api = 'http://localhost:8080'
+$session = Invoke-RestMethod "$api/api/login/password" -Method Post -ContentType 'application/json' -Body '{"username":"demo","password":"demo-password"}'
+Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.token)"}
+```
+
+停止は `docker compose down` です。アカウントと登録済みの鍵は SQLite の名前付きボリュームに残ります。自動テストは `docker compose run --rm backend python -m unittest -v` で実行できます。
+
 | 方式 | ユーザー操作 |
 | --- | --- |
 | パスワード | ユーザー名とパスワードを入力 |
@@ -29,7 +48,7 @@ Android の [Restore Credentials API](https://developer.android.com/identity/sig
 ```mermaid
 sequenceDiagram
     participant A as 端末 A
-    participant S as バックエンド (Go)
+    participant S as バックエンド (Python)
     participant B as 端末 B
 
     A->>S: POST /api/login/password
@@ -57,7 +76,7 @@ sequenceDiagram
 - 違いは 2 点
   - **ユーザー操作がない**
     - Zero-Tapのアサーションは User Present フラグも User Verified フラグも持たないため、
-    [`backend/webauthn.go`](backend/webauthn.go) の復元パスはこれらを要求しない
+    [`backend/ceremonies.py`](backend/ceremonies.py) の復元パスはこれらを要求しない
     - Passkeyのパスでは引き続き両方を要求する
   - **使い捨て**
     - `POST /api/restore/login/finish` のように、成功時にクレデンシャルを削除することでバックアップを再度復元しても動作しないようにすうr
@@ -65,16 +84,16 @@ sequenceDiagram
 ## リポジトリ構成
 
 ```
-backend/                  Go サーバー: パスワード認証、Passkey、Restore Key、Digital Asset Links
+backend/                  Python サーバー（Flask、WebAuthn、SQLite）。移植元の Go 実装も収録
+compose.yaml              バックエンドと任意の HTTPS トンネルの起動設定
 android/                  Kotlin アプリ: Jetpack Compose UI、Credential Manager、BackupAgent
 android/debug.keystore    リポジトリに含めた署名鍵 (証明書が固定 → デフォルトの fingerprint がそのまま使える)
 scripts/                  バックアップ テストに必要な 2 台のエミュレーターを作成する
 docs/                     移行のテスト手順
 ```
 
-## 前提
+## Android で端末移行を試す場合の前提
 
-- Go 1.24 以降
 - JDK 17 以降と Android SDK
   - 一部スクリプトでは `ANDROID_HOME` が設定されていることを要求
 - Android Studio Otter (2025.2.1) 以降
@@ -82,33 +101,35 @@ docs/                     移行のテスト手順
 - Android 9 以降の実機 2 台、または **Google Play** システム イメージ (`google_apis_playstore`) の
   エミュレーター 2 台で、Google Play services 24220000 以降
   - [エミュレーターのセットアップ](docs/emulator-setup.ja.md)を参照
-- 公開 HTTPS ホスト名を用意できるトンネル (`ngrok`、`cloudflared` など)。
+- 公開 HTTPS ホスト名。下記の手順では Docker でトンネルを起動する。
   - Credential Manager は [Digital Asset Links](https://developers.google.com/digital-asset-links) を HTTPS 経由でしか検証できないため
 
 ## セットアップ
 
-### 1. トンネルを起動する
+### 1. Android 用の HTTPS トンネルを起動する
 
-```console
-$ ngrok http 8080
-# または: cloudflared tunnel --url http://localhost:8080
+```powershell
+docker compose --profile tunnel up -d
+docker compose logs tunnel
 ```
 
-### 2. バックエンドを起動する
+### 2. バックエンドに公開ホスト名を設定する
 
-```console
-$ cd backend
-$ RP_ID=abc123.ngrok-free.app go run .
-$ curl https://abc123.ngrok-free.app/.well-known/assetlinks.json # HTTPS で到達できることを確認
+ログに表示された `https://…trycloudflare.com` のホスト名を指定します。トンネルの起動中はデモ API がインターネットからアクセス可能になります。終了時は `docker compose --profile tunnel down` で停止します。
+
+```powershell
+$env:RP_ID = 'example.trycloudflare.com'
+docker compose up -d --wait backend
+Invoke-RestMethod "https://$env:RP_ID/.well-known/assetlinks.json"
 ```
 
 ### 3. アプリをインストールする
 
 `zerotap.rpId` はトンネルのホスト名と一致させること
 
-```console
-$ cd android
-$ ./gradlew installDebug -Pzerotap.rpId=abc123.ngrok-free.app
+```powershell
+cd android
+.\gradlew.bat installDebug "-Pzerotap.rpId=$env:RP_ID"
 ```
 
 > バックエンドは `demo` / `demo-password` を初期投入し、アプリはそれをあらかじめ入力しているので **サインイン**はそのまま動く
@@ -131,8 +152,9 @@ $ ./gradlew installDebug -Pzerotap.rpId=abc123.ngrok-free.app
 
 | 変数 | デフォルト | 意味 |
 | --- | --- | --- |
-| `ADDR` | `:8080` | 待ち受けアドレス |
-| `DB_PATH` | `zerotap.db` | SQLite のデータベース ファイル。空にするとインメモリ |
+| `PORT` | `8080` | Windows 側の公開ポート。変更後は Compose を再実行 |
+| `ADDR` | `:8080` | コンテナー内の待ち受けアドレス |
+| `DB_PATH` | `/data/zerotap.db`（Docker） | SQLite ファイル。単体起動時は `zerotap.db` |
 | `RP_ID` | `localhost` | WebAuthn の Relying Party ID。アプリが通信するホスト名と一致させる |
 | `RP_NAME` | `Zero-Tap Sign-In Demo` | クレデンシャル UI に表示される名前 |
 | `ANDROID_PACKAGE_NAME` | `com.github.jmatsu.zerotap` | asset links ステートメントに載せるパッケージ名 |

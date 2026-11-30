@@ -5,6 +5,25 @@
 A working demo of **Zero-Tap Sign-In across a device transfer**, built on the Android
 [Restore Credentials API](https://developer.android.com/identity/sign-in/restore-credentials).
 
+## Run the Python backend on Windows
+
+Start Docker Desktop in Linux container mode. Download the repository with **Code → Download ZIP**, extract it, and open PowerShell in the folder containing `compose.yaml`.
+
+```powershell
+docker compose up --build -d --wait
+Invoke-RestMethod http://localhost:8080/healthz
+```
+
+The health response shows `ok` as `True`. To sign in with the demo account and inspect the user:
+
+```powershell
+$api = 'http://localhost:8080'
+$session = Invoke-RestMethod "$api/api/login/password" -Method Post -ContentType 'application/json' -Body '{"username":"demo","password":"demo-password"}'
+Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.token)"}
+```
+
+Stop the service with `docker compose down`. Accounts and registered credentials persist in a named SQLite volume. Run the API tests with `docker compose run --rm backend python -m unittest -v`.
+
 | Method | User interaction |
 | --- | --- |
 | Password | Types username and password |
@@ -29,7 +48,7 @@ Scenario:
 ```mermaid
 sequenceDiagram
     participant A as Device A
-    participant S as Backend (Go)
+    participant S as Backend (Python)
     participant B as Device B
 
     A->>S: POST /api/login/password
@@ -57,7 +76,7 @@ sequenceDiagram
 - Two differences
   - **No user gesture**
     - A zero-tap assertion carries neither the User Present nor the User Verified flag, so the restore
-    path in [`backend/webauthn.go`](backend/webauthn.go) does not require them
+    path in [`backend/ceremonies.py`](backend/ceremonies.py) does not require them
     - The passkey path still requires both
   - **Single use**
     - `POST /api/restore/login/finish` deletes the credential on success, so restoring the same backup
@@ -66,16 +85,16 @@ sequenceDiagram
 ## Repository layout
 
 ```
-backend/                  Go server: password auth, passkeys, Restore Keys, Digital Asset Links
+backend/                  Python server (Flask, WebAuthn, SQLite) and original Go implementation
+compose.yaml              Backend and optional HTTPS tunnel
 android/                  Kotlin app: Jetpack Compose UI, Credential Manager, BackupAgent
 android/debug.keystore    Checked-in signing key (fixed certificate → the default fingerprint just works)
 scripts/                  Creates the two emulators the backup test needs
 docs/                     How to test the transfer
 ```
 
-## Prerequisites
+## Prerequisites for the Android transfer demo
 
-- Go 1.24+
 - JDK 17+ and the Android SDK
   - Some scripts require `ANDROID_HOME` to be set
 - Android Studio Otter (2025.2.1) or newer
@@ -83,34 +102,36 @@ docs/                     How to test the transfer
 - Two Android 9+ devices, or two emulators on a **Google Play** system image (`google_apis_playstore`)
   with Google Play services 24220000+
   - See [emulator setup](docs/emulator-setup.md)
-- A tunnel giving a public HTTPS hostname (`ngrok`, `cloudflared`, …)
+- A public HTTPS hostname. The steps below run a tunnel in Docker.
   - Credential Manager can only verify [Digital Asset Links](https://developers.google.com/digital-asset-links)
   over HTTPS
 
 ## Setup
 
-### 1. Start a tunnel
+### 1. Start an HTTPS tunnel for Android
 
-```console
-$ ngrok http 8080
-# or: cloudflared tunnel --url http://localhost:8080
+```powershell
+docker compose --profile tunnel up -d
+docker compose logs tunnel
 ```
 
-### 2. Run the backend
+### 2. Configure the backend with the tunnel hostname
 
-```console
-$ cd backend
-$ RP_ID=abc123.ngrok-free.app go run .
-$ curl https://abc123.ngrok-free.app/.well-known/assetlinks.json # confirm it is reachable over HTTPS
+Use the hostname from the logged `https://…trycloudflare.com` URL. The tunnel makes the demo API publicly reachable while running. Stop it with `docker compose --profile tunnel down`.
+
+```powershell
+$env:RP_ID = 'example.trycloudflare.com'
+docker compose up -d --wait backend
+Invoke-RestMethod "https://$env:RP_ID/.well-known/assetlinks.json"
 ```
 
 ### 3. Install the app
 
 `zerotap.rpId` must match the tunnel hostname:
 
-```console
-$ cd android
-$ ./gradlew installDebug -Pzerotap.rpId=abc123.ngrok-free.app
+```powershell
+cd android
+.\gradlew.bat installDebug "-Pzerotap.rpId=$env:RP_ID"
 ```
 
 > The backend seeds `demo` / `demo-password` and the app prefills it, so **Sign in** works as is
@@ -133,8 +154,9 @@ $ ./gradlew installDebug -Pzerotap.rpId=abc123.ngrok-free.app
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ADDR` | `:8080` | Listen address |
-| `DB_PATH` | `zerotap.db` | SQLite database file. Empty keeps everything in memory |
+| `PORT` | `8080` | Published Windows port. Re-run Compose after changing it |
+| `ADDR` | `:8080` | Listen address in the container |
+| `DB_PATH` | `/data/zerotap.db` (Docker) | SQLite file. Running Python directly defaults to `zerotap.db` |
 | `RP_ID` | `localhost` | WebAuthn Relying Party ID. Must match the hostname the app talks to |
 | `RP_NAME` | `Zero-Tap Sign-In Demo` | Display name shown in credential UIs |
 | `ANDROID_PACKAGE_NAME` | `com.github.jmatsu.zerotap` | Package name published in the asset links statement |

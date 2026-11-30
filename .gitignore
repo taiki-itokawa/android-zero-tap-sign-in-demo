@@ -17,6 +17,11 @@ captures/
 .DS_Store
 
 # Go
+__pycache__/
+.env
+*.db
+*.db-shm
+*.db-wal
 /backend/backend
 /backend/zerotap-server
 app_backup

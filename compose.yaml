@@ -1,0 +1,27 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    environment:
+      RP_ID: ${RP_ID:-localhost}
+      RP_NAME: ${RP_NAME:-Zero-Tap Sign-In Demo}
+      ANDROID_PACKAGE_NAME: ${ANDROID_PACKAGE_NAME:-com.github.jmatsu.zerotap}
+      ANDROID_CERT_FINGERPRINTS: ${ANDROID_CERT_FINGERPRINTS:-F9:C6:63:E4:37:EC:EE:B3:A1:F5:D9:38:70:21:7F:6B:42:E4:73:C5:2E:D9:09:34:CA:1A:52:3B:AD:33:52:14}
+      EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
+      RESTORE_REQUIRE_USER_PRESENCE: ${RESTORE_REQUIRE_USER_PRESENCE:-false}
+      SEED_DEMO_USER: ${SEED_DEMO_USER:-demo:demo-password}
+    volumes:
+      - backend-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://backend:8080
+volumes:
+  backend-data:
