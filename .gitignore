@@ -2,6 +2,7 @@
 .gradle/
 build/
 local.properties
+/android/.tunnel-host
 *.apk
 captures/
 .cxx/

@@ -5,16 +5,17 @@
 Android の [Restore Credentials API](https://developer.android.com/identity/sign-in/restore-credentials)
 を使って、**端末移行をまたいだZero-Tap サインイン**を実際に動かすデモです。
 
-## Windows で Python サーバーを起動する
+## Windows で Android テスト用サーバーを起動する
 
 必要なものは Docker Desktop（Linux コンテナー）だけです。GitHub の **Code → Download ZIP** から取得して展開し、`compose.yaml` があるフォルダーで PowerShell を開きます。
 
 ```powershell
-docker compose up --build -d --wait
-Invoke-RestMethod http://localhost:8080/healthz
+.\start-demo.cmd
 ```
 
-`ok` が `True` なら起動完了です。次のコマンドでデモアカウントにログインし、ユーザー情報を確認できます。
+`Ready` と公開 HTTPS URL が表示されたら起動完了です。この PC のトンネルのホスト名が Python サーバーと Android ビルドに自動設定されます。別の PC でも同じコマンドを使えます。Android Studio で `android` フォルダーを開き、テスト端末を選んで **Run** を押します。
+
+起動中は公開 URL からデモ API にアクセスできます。Windows からローカルの API を確認する例です。
 
 ```powershell
 $api = 'http://localhost:8080'
@@ -22,7 +23,7 @@ $session = Invoke-RestMethod "$api/api/login/password" -Method Post -ContentType
 Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.token)"}
 ```
 
-停止は `docker compose down` です。アカウントと登録済みの鍵は SQLite の名前付きボリュームに残ります。自動テストは `docker compose run --rm backend python -m unittest -v` で実行できます。
+停止は `docker compose --profile tunnel down` です。アカウントと登録済みの鍵は SQLite の名前付きボリュームに残ります。ローカル API だけを起動するには `docker compose up --build -d --wait backend`、自動テストには `docker compose run --rm backend python -m unittest -v` を使います。
 
 | 方式 | ユーザー操作 |
 | --- | --- |
@@ -106,35 +107,20 @@ docs/                     移行のテスト手順
 
 ## セットアップ
 
-### 1. Android 用の HTTPS トンネルを起動する
+### 1. アプリをインストールする
 
-```powershell
-docker compose --profile tunnel up -d
-docker compose logs tunnel
-```
+上記の `.\start-demo.cmd` は稼働中のトンネルを再利用します。トンネルを停止して再起動した場合は同じコマンドで新しいホスト名を取得し、Android Studio の **Run** でアプリを再ビルドしてください。新しいホスト名では、再度サインインして Restore Key を登録します。端末間移行のテスト中はトンネルを起動したままにします。
 
-### 2. バックエンドに公開ホスト名を設定する
-
-ログに表示された `https://…trycloudflare.com` のホスト名を指定します。トンネルの起動中はデモ API がインターネットからアクセス可能になります。終了時は `docker compose --profile tunnel down` で停止します。
-
-```powershell
-$env:RP_ID = 'example.trycloudflare.com'
-docker compose up -d --wait backend
-Invoke-RestMethod "https://$env:RP_ID/.well-known/assetlinks.json"
-```
-
-### 3. アプリをインストールする
-
-`zerotap.rpId` はトンネルのホスト名と一致させること
+Android SDK を設定済みの場合は、PowerShell からもインストールできます。
 
 ```powershell
 cd android
-.\gradlew.bat installDebug "-Pzerotap.rpId=$env:RP_ID"
+.\gradlew.bat installDebug
 ```
 
 > バックエンドは `demo` / `demo-password` を初期投入し、アプリはそれをあらかじめ入力しているので **サインイン**はそのまま動く
 
-### 4. 端末を移行する
+### 2. 端末を移行する
 
 - **[端末間 (Device to Device) バックアップ](docs/device-to-device-backup-test.ja.md)**
   — Android Studio が片方の端末をバックアップし、もう一方で復元

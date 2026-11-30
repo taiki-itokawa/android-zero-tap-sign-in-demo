@@ -5,16 +5,17 @@
 A working demo of **Zero-Tap Sign-In across a device transfer**, built on the Android
 [Restore Credentials API](https://developer.android.com/identity/sign-in/restore-credentials).
 
-## Run the Python backend on Windows
+## Start the Android test backend on Windows
 
 Start Docker Desktop in Linux container mode. Download the repository with **Code → Download ZIP**, extract it, and open PowerShell in the folder containing `compose.yaml`.
 
 ```powershell
-docker compose up --build -d --wait
-Invoke-RestMethod http://localhost:8080/healthz
+.\start-demo.cmd
 ```
 
-The health response shows `ok` as `True`. To sign in with the demo account and inspect the user:
+When the command prints `Ready` and the public HTTPS URL, the Python server and Android build are configured for this PC's tunnel. Use the same command on each new PC. Open the `android` folder in Android Studio, select a test device and click **Run**.
+
+The public URL exposes the demo API while the tunnel is running. To check the local API from Windows:
 
 ```powershell
 $api = 'http://localhost:8080'
@@ -22,7 +23,7 @@ $session = Invoke-RestMethod "$api/api/login/password" -Method Post -ContentType
 Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.token)"}
 ```
 
-Stop the service with `docker compose down`. Accounts and registered credentials persist in a named SQLite volume. Run the API tests with `docker compose run --rm backend python -m unittest -v`.
+Stop the services with `docker compose --profile tunnel down`. Accounts and registered credentials persist in a named SQLite volume. For local API access alone, use `docker compose up --build -d --wait backend`. Run the API tests with `docker compose run --rm backend python -m unittest -v`.
 
 | Method | User interaction |
 | --- | --- |
@@ -108,35 +109,20 @@ docs/                     How to test the transfer
 
 ## Setup
 
-### 1. Start an HTTPS tunnel for Android
+### 1. Install the app
 
-```powershell
-docker compose --profile tunnel up -d
-docker compose logs tunnel
-```
+The startup command reuses the running tunnel. If you stop the tunnel, run `.\start-demo.cmd` again to configure the new hostname and rebuild the app with **Run** in Android Studio. Sign in again to register a Restore Key for the new hostname. Keep the tunnel running throughout a device transfer test.
 
-### 2. Configure the backend with the tunnel hostname
-
-Use the hostname from the logged `https://…trycloudflare.com` URL. The tunnel makes the demo API publicly reachable while running. Stop it with `docker compose --profile tunnel down`.
-
-```powershell
-$env:RP_ID = 'example.trycloudflare.com'
-docker compose up -d --wait backend
-Invoke-RestMethod "https://$env:RP_ID/.well-known/assetlinks.json"
-```
-
-### 3. Install the app
-
-`zerotap.rpId` must match the tunnel hostname:
+With the Android SDK configured, you can also install from PowerShell:
 
 ```powershell
 cd android
-.\gradlew.bat installDebug "-Pzerotap.rpId=$env:RP_ID"
+.\gradlew.bat installDebug
 ```
 
 > The backend seeds `demo` / `demo-password` and the app prefills it, so **Sign in** works as is
 
-### 4. Transfer the device
+### 2. Transfer the device
 
 - **[Device to Device backup](docs/device-to-device-backup-test.md)**
   — Android Studio backs up one device and restores onto the other

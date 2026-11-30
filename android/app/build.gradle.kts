@@ -13,7 +13,9 @@ plugins {
 // hostname. In a real app it is a constant per build type, and the certificate
 // published under it is your release certificate — from Play App Signing if you
 // use it, not your upload key.
-val rpId: String = (project.findProperty("zerotap.rpId") as String?)?.trim().orEmpty().ifEmpty { "localhost" }
+val tunnelHost = providers.fileContents(rootProject.layout.projectDirectory.file(".tunnel-host")).asText
+val rpId = providers.gradleProperty("zerotap.rpId").orElse(tunnelHost).orNull
+    ?.trim().orEmpty().ifEmpty { "localhost" }
 
 // Demo scaffolding: prefills the sign-in form so the flow can be exercised
 // without typing. Nothing below the UI reads these.
