@@ -28,16 +28,17 @@ Stop the services with `docker compose --profile tunnel down`. Accounts and regi
 | Method | User interaction |
 | --- | --- |
 | Password | Types username and password |
-| Passkey | Biometric / screen-lock prompt |
 | **Restore Key** | **None** |
 
 Scenario:
 
-1. Sign in on device A (password or passkey).
+1. Sign in on device A with a password.
 2. The app registers a **Restore Key** in the background.
 3. Transfer device A to device B.
 4. Open the app on device B: already signed in, with no user confirmation.
   - The server revokes the redeemed Restore Key, and the app immediately registers a fresh one.
+
+These screenshots illustrate a device transfer in the original demo.
 
 | Fresh install | After a password sign-in | On restore |
 | --- | --- | --- |
@@ -73,12 +74,11 @@ sequenceDiagram
     Note over B: New Restore Key for the next transfer
 ```
 
-- A Restore Key is an ordinary WebAuthn credential, verifiable with the same FIDO library as a passkey
+- A Restore Key is a discoverable WebAuthn credential.
 - Two differences
   - **No user gesture**
     - A zero-tap assertion carries neither the User Present nor the User Verified flag, so the restore
     path in [`backend/ceremonies.py`](backend/ceremonies.py) does not require them
-    - The passkey path still requires both
   - **Single use**
     - `POST /api/restore/login/finish` deletes the credential on success, so restoring the same backup
     again does not work
@@ -167,8 +167,6 @@ cd android
 | `POST /api/login/password` | — | Password sign-in |
 | `GET /api/me` | Bearer | Account and credential summary |
 | `POST /api/logout` | Bearer | Drop the session |
-| `POST /api/passkey/register/{begin,finish}` | Bearer | Register a passkey |
-| `POST /api/passkey/login/{begin,finish}` | — | Discoverable passkey sign-in |
 | `POST /api/restore/register/{begin,finish}` | Bearer | Register a Restore Key |
 | `POST /api/restore/login/{begin,finish}` | — | **Zero-tap sign-in. Revokes the key** |
 | `POST /api/restore/revoke` | Bearer | Drop the Restore Key on sign-out |

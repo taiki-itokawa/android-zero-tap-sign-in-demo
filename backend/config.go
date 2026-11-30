@@ -73,8 +73,7 @@ type Config struct {
 	// RestoreRequireUserPresence demands the User Present flag on restore
 	// assertions. It exists so you can watch a real transfer fail: a zero-tap
 	// sign-in has no gesture behind it, so turning this on rejects precisely the
-	// flow this demo is about. Leave it false. Passkey sign-in requires the flag
-	// unconditionally and is unaffected either way.
+	// flow this demo is about. Leave it false.
 	RestoreRequireUserPresence bool
 
 	// SeedDemoUsername and SeedDemoPassword create an account at startup so

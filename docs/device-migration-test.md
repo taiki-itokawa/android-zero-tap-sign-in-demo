@@ -56,7 +56,7 @@ Run the easier [device-to-device-backup-test.md](device-to-device-backup-test.md
 - The app opens on the signed-in screen from the very first launch
 - A **Signed in with zero taps** banner names the redeemed key, and the **Restore Key** card shows the
   replacement
-- No biometric prompt and no credential picker (unlike a passkey)
+- No biometric prompt and no credential picker
 
 <img src="assets/zero-tap-sign-in-from-backup.gif" width="320">
 

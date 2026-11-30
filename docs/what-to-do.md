@@ -4,16 +4,6 @@
 
 - A Restore Key is a WebAuthn credential the system creates and replays with no UI. There is no identity
   verification either (== weak)
-   - Android
-      - Because no UI is involved, the data flow differs from a passkey
-      - On the device, never treat a passkey and a Restore Key as the same thing (their security levels
-      differ, so unifying them is all risk and no gain)
-   - Backend
-      - Most of the work, and the knowledge it needs, is the same as supporting passkeys
-- If you have not supported passkeys yet
-   - Backend
-      - Start the work with passkey support in mind (there is no real upside to starting with Zero-Tap
-      Sign-In alone and no consideration for passkeys)
 
 ## Android App
 
@@ -47,7 +37,7 @@
    - [ ] Assume the key may be redeemed by someone other than the user
       - A session created by Zero-Tap Sign-In should be treated as not having completed strict
       identity verification
-      - For sensitive operations (payments, password change, account deletion), require a passkey or password
+      - For sensitive operations (payments, password change, account deletion), require a password
 
 ### Notes and caveats
 
@@ -93,8 +83,7 @@
 9. Whether you add a confirmation step that assumes someone other than the user may redeem the key is the
 development team's call
    - A session created by Zero-Tap Sign-In has not completed strict identity verification
-   - Arguably, sensitive operations (payments, password change, account deletion) should require a passkey
-   or password
+   - Arguably, sensitive operations (payments, password change, account deletion) should require a password
 10. `adb backup` requires a debuggable build once the target SDK is 31 or higher
    - With Play App Signing you cannot use `adb backup` against a fully production build, which makes
    verification somewhat awkward
@@ -117,13 +106,12 @@ development team's call
       - A backup image can be restored any number of times, so breaking the single-use rule turns it into
       an effectively permanent session
    - [ ] Verify the origin, to prevent a third-party app from establishing a session
-   - [ ] Treat a `restore` session as lower assurance than a passkey one
+   - [ ] Treat a `restore` session as lower assurance than a password session
       - A session created by Zero-Tap Sign-In has not completed strict identity verification
-         - For sensitive operations (payments, password change, account deletion), require a passkey or
-         password
+         - For sensitive operations (payments, password change, account deletion), require a password
    - [ ] A sign-in with a Restore Key is not a re-binding of the session the key was tied to
       - The migrated device should be issued a different session from the original
-         - There is no identity verification, so it is not at the same level as a passkey session
+         - There is no identity verification, so it is not at the same level as a password session
    - [ ] Rate-limit and log restore sign-ins
       - They get called on every device transfer, but they should never spike
    - [ ] Authentication and verification on the endpoints
@@ -133,13 +121,12 @@ development team's call
       - Revoking the Restore Key when the session it was tied to has been inactive for 90 days is safer
       - Extending the Restore Key's expiration when a valid session hits certain endpoints works well
    - [ ] Record how the session was established
-      - Being able to tell what a session is based on (password / passkey / restore key) is valuable
+      - Being able to tell what a session is based on (password / restore key) is valuable
 
 ### Notes and caveats
 
 1. Store Restore Keys as their own credential kind
-   - WebAuthn verification is the same as a passkey, but retention period and count are expected to have
-   different constraints
+   - Keep a single active Restore Key per demo account and revoke it on use
 2. Do not require the User Present / User Verified flags on restore assertions
    - A Zero-Tap Sign-In assertion carries neither
    - Everything else still has to be verified. See `backend/webauthn.go`

@@ -20,15 +20,8 @@ const (
 	defaultSeedUsername = "demo"
 	defaultSeedPassword = "demo-password"
 
-	// The two flag combinations Android actually produces, and the reason this
-	// test file is worth reading before you write your own. Interactive
-	// ceremonies set User Present and User Verified; a zero-tap one sets
-	// neither, because nobody touched anything.
-	//
-	// Backup Eligible and Backup State are set in both cases: these credentials
-	// are synced by design, so do not treat those bits as suspicious.
-	flagsInteractive = flagUserPresent | flagUserVerified | flagBackupEligible | flagBackupState
-	flagsZeroTap     = flagBackupEligible | flagBackupState
+	// The restored credential carries no User Present or User Verified flag.
+	flagsZeroTap = flagBackupEligible | flagBackupState
 )
 
 type testServer struct {
@@ -282,61 +275,6 @@ func TestZeroTapSignInAfterDeviceTransfer(t *testing.T) {
 	ts.register("/api/restore/register", tokenB, newSoftAuthenticator(t, ts.origin), flagsZeroTap)
 	if got := countCredentials(t, ts.mustDo("GET", "/api/me", tokenB, nil), "restore"); got != 1 {
 		t.Errorf("expected a fresh Restore Key on device B, got %d", got)
-	}
-}
-
-func TestPasskeyRegistrationAndSignIn(t *testing.T) {
-	ts := newTestServer(t)
-
-	token := ts.signUp("passkey-user")
-	passkey := newSoftAuthenticator(t, ts.origin)
-	userHandle := ts.register("/api/passkey/register", token, passkey, flagsInteractive)
-
-	status, body := ts.signIn("/api/passkey/login", passkey, userHandle, flagsInteractive)
-	if status != http.StatusOK {
-		t.Fatalf("passkey sign-in failed: status %d: %v", status, body)
-	}
-	if body["method"] != "passkey" {
-		t.Errorf("expected sign-in method %q, got %q", "passkey", body["method"])
-	}
-
-	// Unlike a Restore Key, a passkey survives being used.
-	newToken, _ := body["token"].(string)
-	if got := countCredentials(t, ts.mustDo("GET", "/api/me", newToken, nil), "passkey"); got != 1 {
-		t.Errorf("expected the passkey to survive sign-in, got %d", got)
-	}
-}
-
-// TestPasskeySignInRequiresUserVerification guards the asymmetry that makes
-// this demo meaningful: only the restore flow is allowed to skip the prompt.
-func TestPasskeySignInRequiresUserVerification(t *testing.T) {
-	ts := newTestServer(t)
-
-	token := ts.signUp("strict-user")
-	passkey := newSoftAuthenticator(t, ts.origin)
-	userHandle := ts.register("/api/passkey/register", token, passkey, flagsInteractive)
-
-	status, body := ts.signIn("/api/passkey/login", passkey, userHandle, flagsZeroTap)
-	if status != http.StatusUnauthorized {
-		t.Fatalf("expected an unverified passkey assertion to be rejected, got %d: %v", status, body)
-	}
-}
-
-// TestRestoreKeyIsNotAPasskey makes sure a Restore Key cannot be laundered
-// through the interactive passkey endpoint to dodge single-use revocation.
-func TestRestoreKeyIsNotAPasskey(t *testing.T) {
-	ts := newTestServer(t)
-
-	token := ts.signUp("mixed-user")
-	restoreKey := newSoftAuthenticator(t, ts.origin)
-	userHandle := ts.register("/api/restore/register", token, restoreKey, flagsZeroTap)
-
-	status, body := ts.signIn("/api/passkey/login", restoreKey, userHandle, flagsInteractive)
-	if status != http.StatusUnauthorized {
-		t.Fatalf("expected the Restore Key to be rejected by the passkey endpoint, got %d: %v", status, body)
-	}
-	if got := countCredentials(t, ts.mustDo("GET", "/api/me", token, nil), "restore"); got != 1 {
-		t.Errorf("the rejected attempt should not have consumed the Restore Key, have %d", got)
 	}
 }
 

@@ -28,7 +28,6 @@ data class AuthUiState(
     val busy: Boolean = false,
     val startupCheckDone: Boolean = false,
     val session: Session? = null,
-    val passkeyCount: Int? = null,
     val expectedUsername: String? = null,
     val restoreKey: RestoreKeyStatus = RestoreKeyStatus(),
     val error: String? = null,
@@ -52,7 +51,6 @@ class AuthViewModel(
         combine(local, repository.restoreKeyStatus, repository.user) { base, restoreKey, user ->
             base.copy(
                 restoreKey = restoreKey.copy(serverCount = user?.restoreKeyCount),
-                passkeyCount = user?.passkeyCount,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, AuthUiState())
 
@@ -101,11 +99,6 @@ class AuthViewModel(
 
     fun signInWithPassword(context: Context, username: String, password: String) =
         signIn { repository.signInWithPassword(context, username, password) }
-
-    fun signInWithPasskey(context: Context) =
-        signIn { repository.signInWithPasskey(context) }
-
-    fun registerPasskey(context: Context) = launchWork { repository.registerPasskey(context) }
 
     fun recreateRestoreKey(context: Context) = launchWork {
         repository.ensureRestoreKey(context, force = true)

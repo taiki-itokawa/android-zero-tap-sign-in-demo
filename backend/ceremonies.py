@@ -1,4 +1,4 @@
-"""WebAuthn options and verification shared by the two credential kinds."""
+"""WebAuthn options and verification for Android Restore Keys."""
 
 import hashlib
 import json
@@ -14,7 +14,7 @@ from webauthn.helpers import (
     parse_client_data_json, verify_signature,
 )
 from webauthn.helpers.structs import (
-    AuthenticatorSelectionCriteria, PublicKeyCredentialDescriptor,
+    AuthenticatorSelectionCriteria,
     ResidentKeyRequirement, UserVerificationRequirement,
 )
 
@@ -45,9 +45,8 @@ ORIGINS.extend(o.strip() for o in os.getenv("EXTRA_ORIGINS", "").split(",") if o
 REQUIRE_RESTORE_UP = os.getenv("RESTORE_REQUIRE_USER_PRESENCE", "").lower() in ("1", "true", "t")
 
 
-def begin(kind, user, excluded_ids):
-    uv = (UserVerificationRequirement.REQUIRED if kind == "passkey"
-          else UserVerificationRequirement.DISCOURAGED)
+def begin(user):
+    uv = UserVerificationRequirement.DISCOURAGED
     if user is None:
         options = generate_authentication_options(rp_id=RP_ID, user_verification=uv)
     else:
@@ -58,8 +57,6 @@ def begin(kind, user, excluded_ids):
                 resident_key=ResidentKeyRequirement.REQUIRED,
                 require_resident_key=True, user_verification=uv,
             ),
-            exclude_credentials=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(i))
-                                 for i in excluded_ids],
         )
     return json.loads(options_to_json(options))
 
@@ -70,33 +67,33 @@ def check_client_context(credential):
         raise ValueError("Unexpected cross-origin credential")
 
 
-def register(kind, challenge, credential):
+def register(challenge, credential):
     check_client_context(credential)
     verified = verify_registration_response(
         credential=credential, expected_rp_id=RP_ID, expected_origin=ORIGINS,
-        expected_challenge=challenge, require_user_presence=kind == "passkey",
-        require_user_verification=kind == "passkey",
+        expected_challenge=challenge, require_user_presence=False,
+        require_user_verification=False,
     )
     if bytes_to_base64url(verified.credential_id) != credential["id"]:
         raise ValueError("Unexpected attested credential ID")
     return verified
 
 
-def authenticate(kind, challenge, credential, owner_id, public_key, counter, backup_eligible):
+def authenticate(challenge, credential, owner_id, public_key, counter, backup_eligible):
     check_client_context(credential)
     assertion = parse_authentication_credential_json(credential)
     response = assertion.response
     if response.user_handle is not None and response.user_handle != owner_id:
         raise ValueError("Unexpected user handle")
-    if kind == "passkey" or REQUIRE_RESTORE_UP:
+    if REQUIRE_RESTORE_UP:
         verified = verify_authentication_response(
             credential=assertion, expected_rp_id=RP_ID, expected_origin=ORIGINS,
             expected_challenge=challenge, credential_public_key=public_key,
-            credential_current_sign_count=counter, require_user_verification=kind == "passkey",
+            credential_current_sign_count=counter, require_user_verification=False,
         )
         if (verified.credential_device_type == "multi_device") != backup_eligible:
             raise ValueError("Credential backup eligibility changed")
-        return verified.new_sign_count
+        return
 
     # The library's ordinary assertion verifier always requires user presence.
     # Android restores silently. Verify the original signed bytes with its COSE helpers.
@@ -119,4 +116,3 @@ def authenticate(kind, challenge, credential, owner_id, public_key, counter, bac
         signature=response.signature,
         data=response.authenticator_data + hashlib.sha256(response.client_data_json).digest(),
     )
-    return auth.sign_count

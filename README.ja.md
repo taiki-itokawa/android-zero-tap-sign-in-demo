@@ -28,16 +28,17 @@ Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.to
 | 方式 | ユーザー操作 |
 | --- | --- |
 | パスワード | ユーザー名とパスワードを入力 |
-| Passkey | 生体認証 / 画面ロックのプロンプト |
 | **Restore Key** | **なし** |
 
 シナリオ:
 
-1. 端末 A でサインインする (パスワードまたはPasskey)。
+1. 端末 A でパスワードを使ってサインインする。
 2. アプリが**Restore Key**を background で登録
 3. 端末 A から端末 B へ移行
 4. 端末 B でアプリを開と、ユーザーの確認なしでサインイン済みになる
   - このときサーバーは使ったRestore Keyを失効させ、アプリはすぐ新しいキーを発行し直すこと
+
+以下は移植元の画面による端末移行の例です。
 
 | インストール直後 | パスワードでサインインした後 | Restore Key による Zero-Tap Sign-In |
 | --- | --- | --- |
@@ -73,12 +74,11 @@ sequenceDiagram
     Note over B: 次の移行に備えて新しいRestore Keyを作成
 ```
 
-- Restore Keyは普通の WebAuthn クレデンシャルで、Passkeyと同じ FIDO ライブラリで検証できる
+- Restore Key は端末移行後に利用できる WebAuthn クレデンシャルです。
 - 違いは 2 点
   - **ユーザー操作がない**
     - Zero-Tapのアサーションは User Present フラグも User Verified フラグも持たないため、
     [`backend/ceremonies.py`](backend/ceremonies.py) の復元パスはこれらを要求しない
-    - Passkeyのパスでは引き続き両方を要求する
   - **使い捨て**
     - `POST /api/restore/login/finish` のように、成功時にクレデンシャルを削除することでバックアップを再度復元しても動作しないようにすうr
 
@@ -165,8 +165,6 @@ cd android
 | `POST /api/login/password` | — | パスワード サインイン |
 | `GET /api/me` | Bearer | アカウントとクレデンシャルの概要 |
 | `POST /api/logout` | Bearer | セッションを破棄 |
-| `POST /api/passkey/register/{begin,finish}` | Bearer | Passkeyの登録 |
-| `POST /api/passkey/login/{begin,finish}` | — | Discoverable なPasskey サインイン |
 | `POST /api/restore/register/{begin,finish}` | Bearer | Restore Keyの登録 |
 | `POST /api/restore/login/{begin,finish}` | — | **Zero-Tap サインイン。キーを失効させる** |
 | `POST /api/restore/revoke` | Bearer | サインアウト時にRestore Keyを破棄 |

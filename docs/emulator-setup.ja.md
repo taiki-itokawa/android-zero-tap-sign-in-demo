@@ -20,5 +20,4 @@ $ $ANDROID_HOME/emulator/emulator -avd zerotap-b
 - Google アカウント、バックアップ、画面ロックのいずれかが欠けていると、Credential Manager は
 `E2eeUnavailableException` を投げ、アプリはローカル限定のキーにフォールバックする
     - それでも端末間 (Device to Device) バックアップでは移行可能
-- Passkey も同様で、これらは必須
 

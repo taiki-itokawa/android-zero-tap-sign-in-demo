@@ -112,7 +112,7 @@ def current_user():
 
 def view(user):
     rows = database().execute(
-        "SELECT id,kind,created_at FROM credentials WHERE user_id=? ORDER BY created_at",
+        "SELECT id,kind,created_at FROM credentials WHERE user_id=? AND kind='restore' ORDER BY created_at",
         (user["id"],),
     )
     return dict(username=user["username"], displayName=user["display_name"], credentials=[
@@ -189,25 +189,21 @@ def revoke():
     return {"ok": True}
 
 
-@app.post("/api/<any(passkey,restore):kind>/<any(register,login):action>/begin")
-def begin(kind, action):
+@app.post("/api/restore/<any(register,login):action>/begin")
+def begin(action):
     user = current_user() if action == "register" else None
     with database() as db:
-        excluded = []
-        if user and kind == "passkey":
-            excluded = [r["id"] for r in db.execute(
-                "SELECT id FROM credentials WHERE user_id=? AND kind='passkey'", (user["id"],))]
-        options = wa.begin(kind, user, excluded)
+        options = wa.begin(user)
         ceremony_id = secrets.token_urlsafe(24)
         db.execute("DELETE FROM ceremonies WHERE expires_at<=?", (now_ms(),))
         db.execute("INSERT INTO ceremonies (id,kind,user_id,session,expires_at) VALUES (?,?,?,?,?)",
-                   (ceremony_id, kind, user["id"] if user else None,
+                   (ceremony_id, "restore", user["id"] if user else None,
                     json.dumps({"action": action, "challenge": options["challenge"]}), now_ms() + 300_000))
     return {"ceremonyId": ceremony_id, "requestJson": options}
 
 
-@app.post("/api/<any(passkey,restore):kind>/<any(register,login):action>/finish")
-def finish(kind, action):
+@app.post("/api/restore/<any(register,login):action>/finish")
+def finish(action):
     user = current_user() if action == "register" else None
     data = body()
     db = database()
@@ -216,7 +212,7 @@ def finish(kind, action):
         row = db.execute("DELETE FROM ceremonies WHERE id=? RETURNING *",
                          (field(data, "ceremonyId"),)).fetchone()
     owner = user["id"] if user else None
-    if not row or row["kind"] != kind or row["user_id"] != owner or row["expires_at"] <= now_ms():
+    if not row or row["kind"] != "restore" or row["user_id"] != owner or row["expires_at"] <= now_ms():
         abort(400, "Unknown or expired ceremony")
     session = json.loads(row["session"])
     if session.get("action") != action:
@@ -228,51 +224,45 @@ def finish(kind, action):
     with db:
         db.execute("BEGIN IMMEDIATE")
         if action == "register":
-            return finish_registration(db, current_user(), kind, challenge, credential)
-        return finish_login(db, kind, challenge, credential)
+            return finish_registration(db, current_user(), challenge, credential)
+        return finish_login(db, challenge, credential)
 
 
-def finish_registration(db, user, kind, challenge, credential):
+def finish_registration(db, user, challenge, credential):
     try:
-        result = wa.register(kind, challenge, credential)
+        result = wa.register(challenge, credential)
     except Exception:
         abort(400, "Credential registration verification failed")
     credential_id = bytes_to_base64url(result.credential_id)
     if db.execute("SELECT 1 FROM credentials WHERE id=?", (credential_id,)).fetchone():
         abort(409, "Credential already registered")
-    if kind == "restore":
-        db.execute("DELETE FROM credentials WHERE user_id=? AND kind='restore'", (user["id"],))
+    db.execute("DELETE FROM credentials WHERE user_id=? AND kind='restore'", (user["id"],))
     record = dict(id=base64.b64encode(result.credential_id).decode(),
                   publicKey=base64.b64encode(result.credential_public_key).decode(),
                   authenticator={"signCount": result.sign_count},
                   flags={"backupEligible": result.credential_device_type == "multi_device"})
     db.execute("INSERT INTO credentials (id,user_id,kind,credential,created_at) VALUES (?,?,?,?,?)",
-               (credential_id, user["id"], kind, json.dumps(record), now_ms()))
+               (credential_id, user["id"], "restore", json.dumps(record), now_ms()))
     return dict(credentialId=credential_id, user=view(user))
 
 
-def finish_login(db, kind, challenge, credential):
+def finish_login(db, challenge, credential):
     credential_id = field(credential, "id")
-    stored = db.execute("SELECT * FROM credentials WHERE id=? AND kind=?", (credential_id, kind)).fetchone()
+    stored = db.execute("SELECT * FROM credentials WHERE id=? AND kind='restore'", (credential_id,)).fetchone()
     if stored is None:
         abort(401, "Unknown credential")
     record = json.loads(stored["credential"])
     try:
-        count = wa.authenticate(kind, challenge, credential, stored["user_id"],
-                                base64.b64decode(record["publicKey"]),
-                                record.get("authenticator", {}).get("signCount", 0),
-                                record.get("flags", {}).get("backupEligible", False))
+        wa.authenticate(challenge, credential, stored["user_id"],
+                        base64.b64decode(record["publicKey"]),
+                        record.get("authenticator", {}).get("signCount", 0),
+                        record.get("flags", {}).get("backupEligible", False))
     except Exception:
         abort(401, "Credential assertion verification failed")
-    if kind == "restore":
-        db.execute("DELETE FROM credentials WHERE id=?", (credential_id,))
-    else:
-        record.setdefault("authenticator", {})["signCount"] = count
-        db.execute("UPDATE credentials SET credential=? WHERE id=?", (json.dumps(record), credential_id))
+    db.execute("DELETE FROM credentials WHERE id=?", (credential_id,))
     user = db.execute("SELECT * FROM users WHERE id=?", (stored["user_id"],)).fetchone()
-    reply = issue_session(user, kind)
-    if kind == "restore":
-        reply["revokedCredentialId"] = credential_id
+    reply = issue_session(user, "restore")
+    reply["revokedCredentialId"] = credential_id
     return reply
 
 

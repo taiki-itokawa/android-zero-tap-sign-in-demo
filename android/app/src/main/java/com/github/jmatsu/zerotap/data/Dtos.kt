@@ -32,7 +32,7 @@ data class FinishRequest(
     val credential: JsonElement,
 )
 
-/** Reply to both register/finish endpoints. */
+/** Reply to /api/restore/register/finish. */
 @Serializable
 data class RegisterResponse(
     val credentialId: String,
@@ -60,10 +60,7 @@ data class UserView(
     val displayName: String,
     val credentials: List<CredentialView>? = null,
 ) {
-    val restoreKeyCount: Int get() = countOf(CredentialKind.RESTORE)
-    val passkeyCount: Int get() = countOf(CredentialKind.PASSKEY)
-
-    private fun countOf(kind: CredentialKind) = credentials.orEmpty().count { it.kind == kind.wire }
+    val restoreKeyCount: Int get() = credentials.orEmpty().count { it.kind == "restore" }
 }
 
 @Serializable
@@ -73,19 +70,12 @@ data class CredentialView(
     val createdAt: String,
 )
 
-/** The credential kinds the server distinguishes, as they appear on the wire. */
-enum class CredentialKind(val wire: String) {
-    PASSKEY("passkey"),
-    RESTORE("restore"),
-}
-
 @Serializable
 data class ErrorResponse(val error: String)
 
 /** Identifies how the current session was established, for display. */
 enum class SignInMethod(@StringRes val label: Int) {
     PASSWORD(R.string.method_password),
-    PASSKEY(R.string.method_passkey),
     RESTORE(R.string.method_restore),
     UNKNOWN(R.string.method_unknown);
 

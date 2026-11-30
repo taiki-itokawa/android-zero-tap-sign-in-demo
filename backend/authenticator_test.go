@@ -15,8 +15,6 @@ import (
 
 // Authenticator flag bits, §6.1 of the WebAuthn spec.
 const (
-	flagUserPresent         byte = 1 << 0
-	flagUserVerified        byte = 1 << 2
 	flagBackupEligible      byte = 1 << 3
 	flagBackupState         byte = 1 << 4
 	flagAttestedCredentials byte = 1 << 6
@@ -27,10 +25,6 @@ const (
 // a single flag bit: this can produce an assertion carrying neither User Present
 // nor User Verified, which is exactly what a zero-tap sign-in looks like and
 // exactly what no real device will hand you in a unit test.
-//
-// If you are porting the server side, something like this is the cheapest way to
-// prove two things at once: that your restore path accepts a flagless assertion,
-// and that your passkey path still refuses one.
 type softAuthenticator struct {
 	t            *testing.T
 	key          *ecdsa.PrivateKey
@@ -108,9 +102,7 @@ func (a *softAuthenticator) authData(rpID string, flags byte) []byte {
 }
 
 // Register produces a RegistrationResponseJSON with "none" attestation, which is
-// what Android returns for both passkeys and Restore Keys. Do not expect
-// attestation to distinguish the two for you — your own credential kind is the
-// only thing that does.
+// what Android returns for Restore Keys.
 func (a *softAuthenticator) Register(rpID, challenge string, flags byte) json.RawMessage {
 	a.t.Helper()
 

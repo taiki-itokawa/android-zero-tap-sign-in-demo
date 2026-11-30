@@ -44,17 +44,6 @@ class BackendClient(
         postRaw("/api/logout", token, null)
     }
 
-    suspend fun beginPasskeyRegistration(token: String): BeginResponse =
-        post("/api/passkey/register/begin", token, null)
-
-    suspend fun finishPasskeyRegistration(token: String, ceremonyId: String, credentialJson: String): RegisterResponse =
-        post("/api/passkey/register/finish", token, finishBody(ceremonyId, credentialJson))
-
-    suspend fun beginPasskeySignIn(): BeginResponse = post("/api/passkey/login/begin", token = null, body = null)
-
-    suspend fun finishPasskeySignIn(ceremonyId: String, credentialJson: String): AuthResponse =
-        post("/api/passkey/login/finish", token = null, body = finishBody(ceremonyId, credentialJson))
-
     suspend fun beginRestoreRegistration(token: String): BeginResponse =
         post("/api/restore/register/begin", token, null)
 

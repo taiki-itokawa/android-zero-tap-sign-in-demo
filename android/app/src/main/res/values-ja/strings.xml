@@ -18,20 +18,14 @@
     <string name="action_sign_in">サインイン</string>
     <string name="action_create_account">アカウント作成</string>
     <string name="sign_in_prefilled_note">バックエンドが初期投入するアカウントをあらかじめ入力しています。アカウント作成も使えますが、ストアはメモリ上にあるためサーバーを再起動するとリセットされます。</string>
-    <string name="action_sign_in_with_passkey">Passkeyでサインイン</string>
 
     <!-- Signed in -->
     <string name="signed_in_as">%1$s としてサインイン中</string>
     <string name="signed_in_with">%1$s でサインインしました。</string>
-    <plurals name="passkeys_registered">
-        <item quantity="other">サーバーに登録済みのPasskey: %1$d 個</item>
-    </plurals>
-    <string name="action_create_passkey">Passkeyを作成</string>
     <string name="action_sign_out">サインアウト</string>
 
     <!-- Sign-in methods -->
     <string name="method_password">パスワード</string>
-    <string name="method_passkey">Passkey</string>
     <string name="method_restore">Zero-TapRestore Key</string>
     <string name="method_unknown">不明な方法</string>
 
@@ -71,11 +65,6 @@
     <string name="log_already_signed_in">この端末では既に %1$s としてサインイン済みです</string>
     <string name="log_creating_account">アカウント「%1$s」を作成しています</string>
     <string name="log_signing_in_with_password">パスワードでサインインしています</string>
-    <string name="log_passkey_asking_options">Passkey作成オプションをバックエンドに要求しています</string>
-    <string name="log_passkey_handing_to_credential_manager">オプションを Credential Manager に渡しています (こちらはプロンプトが出ます)</string>
-    <string name="log_passkey_registered">Passkeyを登録しました</string>
-    <string name="log_passkey_asking_challenge">Passkey用のチャレンジをバックエンドに要求しています</string>
-    <string name="log_passkey_assertion_signed">アサーションに署名しました。バックエンドで検証しています</string>
     <string name="log_restore_already_registered">この端末ではRestore Keyが登録済みです</string>
     <string name="log_restore_asking_options">Restore Key作成オプションをバックエンドに要求しています</string>
     <string name="log_restore_created_cloud">Restore Key %1$s を作成しました。暗号化クラウド バックアップの対象です</string>
@@ -93,5 +82,4 @@
     <string name="log_signed_out">サインアウトしました</string>
 
     <!-- Errors -->
-    <string name="error_not_signed_in">サインインしていません</string>
 </resources>

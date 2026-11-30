@@ -56,30 +56,6 @@ class AuthRepository(
         return signedIn(context, backend.signInWithPassword(username, password))
     }
 
-    // ------------------------------------------------------------- passkeys
-
-    suspend fun registerPasskey(context: Context) {
-        val token = token() ?: error(context.getString(R.string.error_not_signed_in))
-        log.info(R.string.log_passkey_asking_options)
-        val begin = backend.beginPasskeyRegistration(token)
-
-        log.info(R.string.log_passkey_handing_to_credential_manager)
-        val credentialJson = credentials.createPasskey(context, begin.optionsJson())
-
-        _user.value = backend.finishPasskeyRegistration(token, begin.ceremonyId, credentialJson).user
-        log.success(R.string.log_passkey_registered)
-    }
-
-    suspend fun signInWithPasskey(context: Context): Session {
-        log.info(R.string.log_passkey_asking_challenge)
-        val begin = backend.beginPasskeySignIn()
-
-        val credentialJson = credentials.getPasskey(context, begin.optionsJson())
-        log.info(R.string.log_passkey_assertion_signed)
-
-        return signedIn(context, backend.finishPasskeySignIn(begin.ceremonyId, credentialJson))
-    }
-
     // -------------------------------------------------------- Restore Keys
 
     /**

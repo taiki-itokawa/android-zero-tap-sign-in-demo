@@ -99,10 +99,8 @@ fun ZeroTapScreen(viewModel: AuthViewModel, settings: Settings, activity: Activi
                 else -> state.session?.let { session ->
                     SignedIn(
                         session = session,
-                        passkeyCount = state.passkeyCount,
                         restoreKey = state.restoreKey,
                         busy = state.busy,
-                        onCreatePasskey = { viewModel.registerPasskey(activity) },
                         onRecreateRestoreKey = { viewModel.recreateRestoreKey(activity) },
                         onSignOut = { viewModel.signOut(activity) },
                     )
@@ -111,7 +109,6 @@ fun ZeroTapScreen(viewModel: AuthViewModel, settings: Settings, activity: Activi
                     settings = settings,
                     onSignIn = { user, password -> viewModel.signInWithPassword(activity, user, password) },
                     onSignUp = { user, password -> viewModel.signUp(activity, user, password) },
-                    onPasskey = { viewModel.signInWithPasskey(activity) },
                 )
             }
 
@@ -160,7 +157,6 @@ private fun SignedOut(
     settings: Settings,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String) -> Unit,
-    onPasskey: () -> Unit,
 ) {
     // Prefilled with the account the backend seeds, and saveable so a rotation
     // does not wipe what has been typed.
@@ -210,12 +206,6 @@ private fun SignedOut(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            HorizontalDivider()
-
-            TextButton(onClick = onPasskey, enabled = !busy) {
-                Text(stringResource(R.string.action_sign_in_with_passkey))
-            }
         }
     }
 }
@@ -223,10 +213,8 @@ private fun SignedOut(
 @Composable
 private fun SignedIn(
     session: Session,
-    passkeyCount: Int?,
     restoreKey: RestoreKeyStatus,
     busy: Boolean,
-    onCreatePasskey: () -> Unit,
     onRecreateRestoreKey: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -248,21 +236,8 @@ private fun SignedIn(
                     text = stringResource(R.string.signed_in_with, stringResource(session.method.label)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                passkeyCount?.let { count ->
-                    Text(
-                        text = pluralStringResource(R.plurals.passkeys_registered, count, count),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onCreatePasskey, enabled = !busy) {
-                        Text(stringResource(R.string.action_create_passkey))
-                    }
-                    OutlinedButton(onClick = onSignOut, enabled = !busy) {
-                        Text(stringResource(R.string.action_sign_out))
-                    }
+                OutlinedButton(onClick = onSignOut, enabled = !busy) {
+                    Text(stringResource(R.string.action_sign_out))
                 }
             }
         }

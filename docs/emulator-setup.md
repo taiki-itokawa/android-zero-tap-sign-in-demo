@@ -20,4 +20,3 @@ Set these on both emulators before starting:
 - Without a Google account, backup, or a screen lock, Credential Manager throws
 `E2eeUnavailableException` and the app falls back to a local-only key
     - That key can still be transferred by a Device to Device backup
-- The same applies to passkeys, where these are mandatory

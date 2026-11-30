@@ -3,15 +3,11 @@ package com.github.jmatsu.zerotap.credentials
 import android.content.Context
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.CreatePublicKeyCredentialRequest
-import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.CreateRestoreCredentialRequest
 import androidx.credentials.CreateRestoreCredentialResponse
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.GetRestoreCredentialOption
-import androidx.credentials.PublicKeyCredential
 import androidx.credentials.RestoreCredential
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
@@ -23,14 +19,6 @@ import androidx.credentials.exceptions.restorecredential.E2eeUnavailableExceptio
  * the whole client-side API surface, and they all come from
  * `androidx.credentials`.
  *
- * Passkeys and Restore Keys are both WebAuthn credentials and both take the same
- * server-issued JSON. What differs is who drives the ceremony:
- *
- * - **Passkey** — the user is in front of the screen and answers a prompt, on
- *   creation and on every use.
- * - **Restore Key** — the system creates it and later replays it with no UI at
- *   all, and only ever on a device that inherited a backup.
- *
  * Two consequences worth internalising before you write any of this. Because the
  * Restore Key calls show nothing, they are safe to make from places that have no
  * activity on screen — a backup agent, for instance. And because they show
@@ -38,23 +26,6 @@ import androidx.credentials.exceptions.restorecredential.E2eeUnavailableExceptio
  * has to be handled in code, which is what the rest of this file is about.
  */
 class CredentialClient(private val credentialManager: CredentialManager) {
-
-    // The two ordinary passkey calls, here for contrast. Same requestJson, from
-    // the same shape of endpoint — but these suspend on a user-facing prompt,
-    // and they need a Context that can actually show one.
-    suspend fun createPasskey(context: Context, requestJson: String): String {
-        val response = credentialManager.createCredential(
-            context = context,
-            request = CreatePublicKeyCredentialRequest(requestJson),
-        ) as CreatePublicKeyCredentialResponse
-        return response.registrationResponseJson
-    }
-
-    suspend fun getPasskey(context: Context, requestJson: String): String {
-        val request = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(requestJson)))
-        val credential = credentialManager.getCredential(context, request).credential as PublicKeyCredential
-        return credential.authenticationResponseJson
-    }
 
     /**
      * Registers the Restore Key. Shows nothing, asks nothing.

@@ -12,21 +12,9 @@ import (
 	"modernc.org/sqlite"
 )
 
-// CredentialKind separates user-facing passkeys from system-managed Restore
-// Keys. Whatever your credential storage looks like, give it a column like this
-// one: the kind is what lets the login handlers refuse to spend a Restore Key
-// through the passkey path, and it is the cheapest available defence against the
-// worst mistake in this integration.
-//
-// It shapes what you show people, too. A Restore Key belongs in no credential
-// management UI — the user never created it and cannot meaningfully reason
-// about it — and it is single use, deleted the moment it is redeemed.
 type CredentialKind string
 
-const (
-	KindPasskey CredentialKind = "passkey"
-	KindRestore CredentialKind = "restore"
-)
+const KindRestore CredentialKind = "restore"
 
 var (
 	ErrNotFound      = errors.New("not found")
@@ -68,16 +56,6 @@ func (u *User) WebAuthnCredentials() []webauthn.Credential {
 	out := make([]webauthn.Credential, 0, len(u.credentials))
 	for _, c := range u.credentials {
 		out = append(out, c.Credential)
-	}
-	return out
-}
-
-func (u *User) CredentialsOfKind(kind CredentialKind) []*StoredCredential {
-	var out []*StoredCredential
-	for _, c := range u.credentials {
-		if c.Kind == kind {
-			out = append(out, c)
-		}
 	}
 	return out
 }
@@ -259,7 +237,7 @@ func (s *Store) userWhere(where string, arg any) (*User, error) {
 // copy kept in step by hand.
 func (s *Store) reload(u *User) {
 	rows, err := s.db.Query(
-		`SELECT kind, credential, created_at FROM credentials WHERE user_id = ? ORDER BY created_at`, u.ID)
+		`SELECT kind, credential, created_at FROM credentials WHERE user_id = ? AND kind = 'restore' ORDER BY created_at`, u.ID)
 	must(err)
 	defer rows.Close()
 
@@ -343,12 +321,6 @@ func (s *Store) RevokeCredentialsOfKind(u *User, kind CredentialKind) []string {
 
 	s.reload(u)
 	return revoked
-}
-
-// TouchCredential records that a credential was just used.
-func (s *Store) TouchCredential(c *StoredCredential, signCount uint32) {
-	c.Credential.Authenticator.UpdateCounter(signCount)
-	s.exec(`UPDATE credentials SET credential = ? WHERE id = ?`, mustJSON(c.Credential), c.ID())
 }
 
 // -------------------------------------------------------------- ceremonies

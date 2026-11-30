@@ -45,10 +45,6 @@ func NewServer(cfg *Config, log *slog.Logger) (*Server, error) {
 
 func (s *Server) Close() error { return s.store.Close() }
 
-// Routes is the whole API surface. Adding Zero-Tap Sign-In to a service that
-// already does passkeys means the five /api/restore routes and the asset links
-// document; nothing else here is specific to the feature.
-//
 // Note which restore routes are authenticated and which are not. login/begin and
 // login/finish are open, because the device redeeming a Restore Key has no
 // session yet — that is the entire point. register/* and revoke run on the
@@ -63,11 +59,6 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/login/password", s.handlePasswordLogin)
 	mux.HandleFunc("POST /api/logout", s.authed(s.handleLogout))
 	mux.HandleFunc("GET /api/me", s.authed(s.handleMe))
-
-	mux.HandleFunc("POST /api/passkey/register/begin", s.authed(s.handlePasskeyRegisterBegin))
-	mux.HandleFunc("POST /api/passkey/register/finish", s.authed(s.handlePasskeyRegisterFinish))
-	mux.HandleFunc("POST /api/passkey/login/begin", s.handlePasskeyLoginBegin)
-	mux.HandleFunc("POST /api/passkey/login/finish", s.handlePasskeyLoginFinish)
 
 	mux.HandleFunc("POST /api/restore/register/begin", s.authed(s.handleRestoreRegisterBegin))
 	mux.HandleFunc("POST /api/restore/register/finish", s.authed(s.handleRestoreRegisterFinish))
@@ -148,7 +139,7 @@ func (r *statusRecorder) WriteHeader(code int) {
 func (s *Server) handleAssetLinks(w http.ResponseWriter, r *http.Request) {
 	statement := []map[string]any{{
 		// get_login_creds is the relation that matters: it grants this app the
-		// right to hold passkeys and Restore Keys for this RP ID.
+		// right to hold Restore Keys for this RP ID.
 		"relation": []string{
 			"delegate_permission/common.handle_all_urls",
 			"delegate_permission/common.get_login_creds",
@@ -196,7 +187,7 @@ type authResponse struct {
 	RevokedCredentialID string `json:"revokedCredentialId,omitempty"`
 }
 
-// registerResponse is the reply to both register/finish endpoints.
+// registerResponse is the reply to restore/register/finish.
 type registerResponse struct {
 	CredentialID string   `json:"credentialId"`
 	User         userView `json:"user"`

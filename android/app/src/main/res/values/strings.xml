@@ -18,21 +18,14 @@
     <string name="action_sign_in">Sign in</string>
     <string name="action_create_account">Create account</string>
     <string name="sign_in_prefilled_note">Prefilled with the account the backend seeds. Create account works too.</string>
-    <string name="action_sign_in_with_passkey">Sign in with a passkey</string>
 
     <!-- Signed in -->
     <string name="signed_in_as">Signed in as %1$s</string>
     <string name="signed_in_with">Signed in with %1$s.</string>
-    <plurals name="passkeys_registered">
-        <item quantity="one">%1$d passkey registered on the server</item>
-        <item quantity="other">%1$d passkeys registered on the server</item>
-    </plurals>
-    <string name="action_create_passkey">Create passkey</string>
     <string name="action_sign_out">Sign out</string>
 
     <!-- Sign-in methods -->
     <string name="method_password">password</string>
-    <string name="method_passkey">passkey</string>
     <string name="method_restore">zero-tap Restore Key</string>
     <string name="method_unknown">unknown</string>
 
@@ -73,11 +66,6 @@
     <string name="log_already_signed_in">Already signed in as %1$s on this device</string>
     <string name="log_creating_account">Creating account \"%1$s\"</string>
     <string name="log_signing_in_with_password">Signing in with a password</string>
-    <string name="log_passkey_asking_options">Asking the backend for passkey creation options</string>
-    <string name="log_passkey_handing_to_credential_manager">Handing the options to Credential Manager (this one does prompt)</string>
-    <string name="log_passkey_registered">Passkey registered</string>
-    <string name="log_passkey_asking_challenge">Asking the backend for a passkey challenge</string>
-    <string name="log_passkey_assertion_signed">Assertion signed; verifying it on the backend</string>
     <string name="log_restore_already_registered">Restore Key already registered on this device</string>
     <string name="log_restore_asking_options">Asking the backend for restore-key creation options</string>
     <string name="log_restore_created_cloud">Restore Key %1$s created, eligible for encrypted cloud backup</string>
@@ -95,5 +83,4 @@
     <string name="log_signed_out">Signed out</string>
 
     <!-- Errors -->
-    <string name="error_not_signed_in">Not signed in</string>
 </resources>

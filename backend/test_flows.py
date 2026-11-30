@@ -42,8 +42,8 @@ class FlowTest(unittest.TestCase):
         return json.dumps({"type": "webauthn." + operation, "origin": self.origin,
                            "challenge": options["challenge"]}).encode()
 
-    def register(self, kind):
-        path = "/api/" + kind + "/register/"
+    def register(self):
+        path = "/api/restore/register/"
         begin = self.client.post(path + "begin", headers=self.headers).json
         options = begin["requestJson"]
         self.handle = options["user"]["id"]
@@ -51,7 +51,7 @@ class FlowTest(unittest.TestCase):
         key = ec.generate_private_key(ec.SECP256R1())
         pub = key.public_key().public_numbers()
         cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: pub.x.to_bytes(32), -3: pub.y.to_bytes(32)})
-        flags = 0x40 | (5 if kind == "passkey" else 0)
+        flags = 0x40
         auth = self.rp_hash + bytes([flags]) + bytes(4 + 16) + len(raw_id).to_bytes(2) + raw_id + cose
         attestation = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth})
         payload = self.credential(raw_id, clientDataJSON=self.client_data("create", options),
@@ -62,9 +62,9 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(response.json["credentialId"], encode(raw_id))
         return raw_id, key
 
-    def assertion(self, kind, registered, flags=0):
+    def assertion(self, registered, flags=0):
         raw_id, key = registered
-        begin = self.client.post("/api/" + kind + "/login/begin").json
+        begin = self.client.post("/api/restore/login/begin").json
         data = self.client_data("get", begin["requestJson"])
         auth = self.rp_hash + bytes([flags]) + bytes(4)
         signature = key.sign(auth + hashlib.sha256(data).digest(), ec.ECDSA(hashes.SHA256()))
@@ -73,8 +73,8 @@ class FlowTest(unittest.TestCase):
         return {"ceremonyId": begin["ceremonyId"], "credential": credential}
 
     def test_restore_is_single_use_even_for_concurrent_logins(self):
-        registered = self.register("restore")
-        payloads = [self.assertion("restore", registered) for _ in range(2)]
+        registered = self.register()
+        payloads = [self.assertion(registered) for _ in range(2)]
 
         def redeem(payload):
             return server.app.test_client().post("/api/restore/login/finish", json=payload)
@@ -87,33 +87,38 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(result["revokedCredentialId"], encode(registered[0]))
         self.assertEqual(result["user"]["credentials"], [])
 
-    def test_passkey_requires_verification(self):
-        key = self.register("passkey")
-        path = "/api/passkey/login/finish"
-        for flags, expected in ((1, 401), (5, 200)):
-            with self.subTest(flags=flags):
-                result = self.client.post(path, json=self.assertion("passkey", key, flags))
-                self.assertEqual(result.status_code, expected, result.json)
+    def test_legacy_passkey_cannot_be_used_as_a_restore_key(self):
+        registered = self.register()
+        with server.app.app_context(), server.database() as db:
+            db.execute("UPDATE credentials SET kind='passkey' WHERE id=?", (encode(registered[0]),))
+        self.assertEqual(self.client.get("/api/me", headers=self.headers).json["credentials"], [])
+        response = self.client.post("/api/restore/login/finish", json=self.assertion(registered))
+        self.assertEqual(response.status_code, 401)
 
-    def test_restore_replacement_revocation_and_kind(self):
-        old = self.register("restore")
-        key = self.register("restore")
-        for kind, cred in (("restore", old), ("passkey", key)):
-            result = self.client.post(f"/api/{kind}/login/finish", json=self.assertion(kind, cred, 5))
-            self.assertEqual(result.status_code, 401)
+    def test_removed_passkey_routes(self):
+        for action in ("register", "login"):
+            for step in ("begin", "finish"):
+                response = self.client.post(f"/api/passkey/{action}/{step}", headers=self.headers)
+                self.assertEqual(response.status_code, 404)
+
+    def test_restore_replacement_and_revocation(self):
+        old = self.register()
+        self.register()
+        result = self.client.post("/api/restore/login/finish", json=self.assertion(old))
+        self.assertEqual(result.status_code, 401)
         self.assertEqual(self.client.post("/api/restore/revoke", headers=self.headers).status_code, 200)
         self.assertEqual(self.client.get("/api/me", headers=self.headers).json["credentials"], [])
 
     def test_invalid_restore_signature_consumes_only_the_challenge(self):
-        key = self.register("restore")
-        payload = self.assertion("restore", key)
+        key = self.register()
+        payload = self.assertion(key)
         original = payload["credential"]["response"]["signature"]
         payload["credential"]["response"]["signature"] = encode(b"invalid")
         path = "/api/restore/login/finish"
         self.assertEqual(self.client.post(path, json=payload).status_code, 401)
         payload["credential"]["response"]["signature"] = original
         self.assertEqual(self.client.post(path, json=payload).status_code, 400)
-        self.assertEqual(self.client.post(path, json=self.assertion("restore", key)).status_code, 200)
+        self.assertEqual(self.client.post(path, json=self.assertion(key)).status_code, 200)
 
     def test_password_account_and_logout(self):
         account = {"username": "alice", "password": "alice-password"}
@@ -125,10 +130,10 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/me", headers=self.headers).status_code, 401)
 
     def test_restore_checks_origin_and_rp_id(self):
-        key = self.register("restore")
+        key = self.register()
         for name, value in (("origin", "https://other.example"), ("rp_hash", bytes(32))):
             with self.subTest(name=name), patch.object(self, name, value):
-                result = self.client.post("/api/restore/login/finish", json=self.assertion("restore", key))
+                result = self.client.post("/api/restore/login/finish", json=self.assertion(key))
                 self.assertEqual(result.status_code, 401)
 
 
