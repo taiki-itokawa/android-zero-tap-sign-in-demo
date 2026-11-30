@@ -5,38 +5,70 @@
 Android の [Restore Credentials API](https://developer.android.com/identity/sign-in/restore-credentials)
 を使って、**端末移行をまたいだZero-Tap サインイン**を実際に動かすデモです。
 
-## Windows で Android テスト用サーバーを起動する
+## Windows で端末 A から端末 B への移行を再現する
 
-必要なものは Docker Desktop（Linux コンテナー）だけです。GitHub の **Code → Download ZIP** から取得して展開し、`compose.yaml` があるフォルダーで PowerShell を開きます。
+パスワードを入力するのは端末 A の初回だけです。A で登録した **Restore Key** を未サインインの端末 B に復元し、B に **「Zero-Tapでサインインしました」** と表示されることを確認します。Passkey の登録は不要です。
+
+### 1. 新しい PC にクローンしてサーバーを起動する
+
+Windows に **Git、Docker Desktop（Linux コンテナー）、Android Studio** を用意します。サーバーは Docker 内で動作します。Android Studio はこのプロジェクトの Android Gradle Plugin 9.2.1 に対応する版（Quail 1 以降）を使います。[Android Studio の互換表](https://developer.android.com/build/releases/about-agp)
+
+Docker Desktop を起動し、PowerShell で実行します。
 
 ```powershell
+git clone https://github.com/taiki-itokawa/android-zero-tap-sign-in-demo.git
+cd android-zero-tap-sign-in-demo
 .\start-demo.cmd
 ```
 
-`Ready` と公開 HTTPS URL が表示されたら起動完了です。この PC のトンネルのホスト名が Python サーバーと Android ビルドに自動設定されます。別の PC でも同じコマンドを使えます。Android Studio で `android` フォルダーを開き、テスト端末を選んで **Run** を押します。
+Git を使わない場合は、GitHub の **Code → Download ZIP** で展開し、`compose.yaml` があるフォルダーで `.\start-demo.cmd` を実行します。
 
-起動中は公開 URL からデモ API にアクセスできます。Windows からローカルの API を確認する例です。
+**`Ready: https://…trycloudflare.com/healthz` が出たら準備完了です。** この PC 用の HTTPS トンネルが起動し、同じホスト名がサーバーと Android ビルドに自動設定されます。端末 B の確認が終わるまで、Docker Desktop とトンネルを起動したままにします。トンネルの稼働中は公開 URL からデモ API にアクセスできます。
+
+### 2. エミュレーター A・B を用意する
+
+1. Android Studio の **Open** でリポジトリ内の **`android` フォルダー**を開き、Gradle の同期を完了させます。SDK のインストールを求められたら、**SDK Manager** でビルド用の **Android SDK Platform 37**、**Android Emulator**、**Android SDK Platform-Tools** をインストールします。
+2. **Device Manager → Create Virtual Device** で Pixel を選び、**API 35 の Google Play システムイメージ**で独立した仮想端末を2台作成します。名前は例として `ZeroTap_API35`（端末 A・移行元）、`ZeroTap_New_API35`（端末 B・移行先）とします。Google Play 開発者サービスの必要バージョンコードは `242200000` 以上です。[Google の Restore Credentials テスト手順](https://developer.android.com/identity/sign-in/test-restore-credentials)
+3. 両方を起動します。**先に端末 B** を Android Studio の実行先に選び、**▶ Run** でアプリをインストールします。サインイン画面が出たら何も入力せずに進みます。以前の検証で B がサインイン済みなら、**A で次の手順を始める前に** B でサインアウトします。
+
+### 3. 端末 A で Restore Key を登録し、バックアップを取る
+
+1. 実行先を **端末 A** に切り替え、**▶ Run** を押します。画面上部の「リライング パーティー」に、手順1で発行されたホスト名が表示されます。
+2. 初期入力されている `demo` / `demo-password` で **サインイン** を押します。
+3. Restore Key カードが **「登録済み」**、サーバー保持数が **「Restore Key 1 個」**になるまで待ちます。「キー」に表示された ID の先頭部分を控えます。バックアップ欄が「この端末のみ」でも、今回の端末間移行は検証できます。
+4. Android Studio の **Running Devices** で **端末 A** を選び、ツールバーの **Backup App Data** を開きます。対象に `com.github.jmatsu.zerotap`、方式に **Device to Device** を指定し、PC に保存します（例 `ZeroTap-A.backup`）。
+
+バックアップ後も A はサインインしたままにします。サインアウトや「Restore Keyを作り直す」を実行すると、保存したキーが失効します。
+
+### 4. 端末 B に復元し、Zero-Tap サインインを確認する
+
+**Running Devices** で **端末 B** に切り替え、**Restore App Data** を選びます。手順3で保存したファイルを指定し、復元完了後に B でアプリを開きます。**B の「サインイン」ボタンは押しません。**
+
+| B の画面で見る箇所 | 成功時の表示 |
+| --- | --- |
+| サインイン結果 | パスワード入力や生体認証を求められず、**「Zero-Tapでサインインしました」**、**「demo としてサインイン中」** と表示される |
+| 成功バナーの「使用したキー」 | A で控えた ID の先頭部分と一致する |
+| Restore Key カード | **「登録済み」**、**「Restore Key 1 個」**。現在のキーの ID は A で控えたものと異なる |
+
+B は A のキーを一度使ってサインインし、次の移行用に新しいキーを登録します。サーバー側でも照合する場合は、リポジトリ直下の PowerShell で次を実行します。
 
 ```powershell
-$api = 'http://localhost:8080'
-$session = Invoke-RestMethod "$api/api/login/password" -Method Post -ContentType 'application/json' -Body '{"username":"demo","password":"demo-password"}'
-Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.token)"}
+@'
+import os, sqlite3
+db = sqlite3.connect(os.environ["DB_PATH"])
+user = db.execute("SELECT id FROM users WHERE username = ?", ("demo",)).fetchone()
+print("method:", db.execute("SELECT method FROM sessions WHERE user_id = ? ORDER BY issued_at DESC LIMIT 1", user).fetchone()[0])
+print("active keys:", db.execute("SELECT substr(id, 1, 12) FROM credentials WHERE user_id = ? AND kind = 'restore'", user).fetchall())
+'@ | docker compose exec -T backend python -
 ```
 
-停止は `docker compose --profile tunnel down` です。アカウントと登録済みの鍵は SQLite の名前付きボリュームに残ります。ローカル API だけを起動するには `docker compose up --build -d --wait backend`、自動テストには `docker compose run --rm backend python -m unittest -v` を使います。
+期待値は `method: restore` と、B の Restore Key カードに対応する ID が1件です。
 
-| 方式 | ユーザー操作 |
-| --- | --- |
-| パスワード | ユーザー名とパスワードを入力 |
-| **Restore Key** | **なし** |
+### 再試行と終了
 
-シナリオ:
-
-1. 端末 A でパスワードを使ってサインインする。
-2. アプリが**Restore Key**を background で登録
-3. 端末 A から端末 B へ移行
-4. 端末 B でアプリを開と、ユーザーの確認なしでサインイン済みになる
-  - このときサーバーは使ったRestore Keyを失効させ、アプリはすぐ新しいキーを発行し直すこと
+- **`Unable to resolve host` が出る**場合は、リポジトリ直下で `.\start-demo.cmd` を再実行します。ホスト名が変わった場合は、両端末で **▶ Run** を実行して接続先を更新し、A で再度サインインして新しいバックアップを取ります。
+- **B がサインイン画面に戻る**場合は、A でキーが「登録済み」になった後に作成した **Device to Device** ファイルを選んだか確認します。成功済みのテストを A → B の順で繰り返すときは、先に B でサインアウトし、A で「Restore Keyを作り直す」を押して新しいバックアップを取ります。
+- **終了**するときはリポジトリ直下で `docker compose --profile tunnel down` を実行します。SQLite のデータは名前付きボリュームに残ります。[バックアップ方式の違い](docs/device-to-device-backup-test.ja.md)・[実機での移行](docs/device-migration-test.ja.md)
 
 以下は移植元の画面による端末移行の例です。
 
@@ -80,7 +112,7 @@ sequenceDiagram
     - Zero-Tapのアサーションは User Present フラグも User Verified フラグも持たないため、
     [`backend/ceremonies.py`](backend/ceremonies.py) の復元パスはこれらを要求しない
   - **使い捨て**
-    - `POST /api/restore/login/finish` のように、成功時にクレデンシャルを削除することでバックアップを再度復元しても動作しないようにすうr
+    - `POST /api/restore/login/finish` が成功すると、サーバーは使用済みのキーを削除します。同じバックアップをもう一度復元しても、そのキーでサインインすることはできません。
 
 ## リポジトリ構成
 
@@ -93,44 +125,15 @@ scripts/                  バックアップ テストに必要な 2 台のエ�
 docs/                     移行のテスト手順
 ```
 
-## Android で端末移行を試す場合の前提
+## ローカル API の確認
 
-- JDK 17 以降と Android SDK
-  - 一部スクリプトでは `ANDROID_HOME` が設定されていることを要求
-- Android Studio Otter (2025.2.1) 以降
-  - バックアップ / 復元ツールが搭載されているため。プロジェクトのAGPをあげろという意味ではない
-- Android 9 以降の実機 2 台、または **Google Play** システム イメージ (`google_apis_playstore`) の
-  エミュレーター 2 台で、Google Play services 24220000 以降
-  - [エミュレーターのセットアップ](docs/emulator-setup.ja.md)を参照
-- 公開 HTTPS ホスト名。下記の手順では Docker でトンネルを起動する。
-  - Credential Manager は [Digital Asset Links](https://developers.google.com/digital-asset-links) を HTTPS 経由でしか検証できないため
-
-## セットアップ
-
-### 1. アプリをインストールする
-
-上記の `.\start-demo.cmd` は稼働中のトンネルを再利用します。トンネルを停止して再起動した場合は同じコマンドで新しいホスト名を取得し、Android Studio の **Run** でアプリを再ビルドしてください。新しいホスト名では、再度サインインして Restore Key を登録します。端末間移行のテスト中はトンネルを起動したままにします。
-
-Android SDK を設定済みの場合は、PowerShell からもインストールできます。
+バックエンドだけを起動するには `docker compose up --build -d --wait backend`、自動テストには `docker compose run --rm backend python -m unittest -v` を使います。次の例ではパスワード認証のセッションが発行されるため、端末 B のセッション種別を確認し終えてから実行してください。
 
 ```powershell
-cd android
-.\gradlew.bat installDebug
+$api = 'http://localhost:8080'
+$session = Invoke-RestMethod "$api/api/login/password" -Method Post -ContentType 'application/json' -Body '{"username":"demo","password":"demo-password"}'
+Invoke-RestMethod "$api/api/me" -Headers @{Authorization = "Bearer $($session.token)"}
 ```
-
-> バックエンドは `demo` / `demo-password` を初期投入し、アプリはそれをあらかじめ入力しているので **サインイン**はそのまま動く
-
-### 2. 端末を移行する
-
-- **[端末間 (Device to Device) バックアップ](docs/device-to-device-backup-test.ja.md)**
-  — Android Studio が片方の端末をバックアップし、もう一方で復元
-
-  ```console
-  $ cd android && ./gradlew createDemoAvds     # zerotap-a と zerotap-b
-  ```
-
-- **[実機での移行](docs/device-migration-test.ja.md)** — 実機 2 台と初期化が必要。
-  `BackupAgent.onRestoreFinished()` を本来の文脈で動かせる唯一の経路です。
 
 ## 設定
 
