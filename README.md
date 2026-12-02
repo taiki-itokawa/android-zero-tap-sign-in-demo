@@ -86,7 +86,7 @@ sequenceDiagram
 ## Repository layout
 
 ```
-backend/                  Python server (Flask, WebAuthn, SQLite) and original Go implementation
+backend/                  Python server (Flask, WebAuthn, SQLite)
 compose.yaml              Backend and optional HTTPS tunnel
 android/                  Kotlin app: Jetpack Compose UI, Credential Manager, BackupAgent
 android/debug.keystore    Checked-in signing key (fixed certificate → the default fingerprint just works)

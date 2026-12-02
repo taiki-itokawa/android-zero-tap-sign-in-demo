@@ -117,7 +117,7 @@ sequenceDiagram
 ## リポジトリ構成
 
 ```
-backend/                  Python サーバー（Flask、WebAuthn、SQLite）。移植元の Go 実装も収録
+backend/                  Python サーバー（Flask、WebAuthn、SQLite）
 compose.yaml              バックエンドと任意の HTTPS トンネルの起動設定
 android/                  Kotlin アプリ: Jetpack Compose UI、Credential Manager、BackupAgent
 android/debug.keystore    リポジトリに含めた署名鍵 (証明書が固定 → デフォルトの fingerprint がそのまま使える)

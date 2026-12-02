@@ -117,7 +117,7 @@
    - このデモではアカウントごとに有効な Restore Key を 1 個だけ保持し、使用時に失効させる
 2. 復元アサーションに User Present / User Verified フラグを要求しない
    - Zero-Tap Sign-In の assertion はどちらもなし
-   - 他の要素は検証がいるので注意。`backend/webauthn.go` を参照
+   - 他の要素は検証がいるので注意。`backend/ceremonies.py` を参照
 3. 引き換えに成功したら Restore Key を削除
    - セッション発行と同じ、あるいはそのあとのトランザクションで削除
    - そのとき、新しいキーをクライアントに返すことを忘れない

@@ -129,7 +129,7 @@ development team's call
    - Keep a single active Restore Key per demo account and revoke it on use
 2. Do not require the User Present / User Verified flags on restore assertions
    - A Zero-Tap Sign-In assertion carries neither
-   - Everything else still has to be verified. See `backend/webauthn.go`
+   - Everything else still has to be verified. See `backend/ceremonies.py`
 3. Delete the Restore Key on successful redemption
    - In the same transaction that issues the session, or right after
    - Do not forget to return a new key to the client at that point
